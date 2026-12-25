@@ -79,15 +79,20 @@ try {
 
 function near(lat, lng) { let b = "", d = 60; for (const n in cities) { const [a, o] = cities[n], k = Math.hypot((a - lat) * 111, (o - lng) * 111 * Math.cos(lat * Math.PI / 180)); if (k < d) { d = k; b = n; } } return b ? "near " + b : ""; }
 fetch("cities.json").then(r => r.json()).then(j => { cities = j; for (const n in j) $("cities").append(new Option(n)); }).catch(() => {});
-const ALIAS = { bangalore: "Bengaluru", bombay: "Mumbai", mysore: "Mysuru", mangalore: "Mangaluru", madras: "Chennai", calcutta: "Kolkata", cochin: "Kochi", poona: "Pune", trivandrum: "Thiruvananthapuram", gurgaon: "Gurugram", delhi: "New Delhi" };
+const ALIAS = { bangalore: "Bengaluru", bombay: "Mumbai", mysore: "Mysuru", mangalore: "Mangaluru", madras: "Chennai", calcutta: "Kolkata", cochin: "Kochi", poona: "Pune", trivandrum: "Thiruvananthapuram", gurgaon: "Gurugram", delhi: "New Delhi", goa: "Panaji", panjim: "Panaji", pondicherry: "Puducherry", simla: "Shimla", baroda: "Vadodara", vizag: "Visakhapatnam", allahabad: "Prayagraj", benares: "Varanasi", banaras: "Varanasi", calicut: "Kozhikode" };
 
+function off(a, b) { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const r = [i]; for (let j = 1; j <= b.length; j++) r[j] = Math.min(p[j] + 1, r[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = r; } return p[b.length]; }
 function find() {
-  const v = $("place").value.trim(), say = t => $("hint").textContent = t; if (!v) return say("Type a city, or paste a Google Maps link or coordinates.");
+  let v = $("place").value.trim(); const say = t => $("hint").textContent = t; if (!v) return say("Type a city, or paste a Google Maps link or coordinates.");
   const m = /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.exec(v) || /[?&](?:q|ll|query)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/.exec(decodeURIComponentSafe(v)) || /^(-?\d{1,2}(?:\.\d+)?)\s*°?\s*N?\s*[, /]\s*(-?\d{1,3}(?:\.\d+)?)\s*°?\s*E?$/i.exec(v);
   if (m && Math.abs(m[1]) <= 80 && Math.abs(m[2]) <= 180) { go(+m[1], +m[2], 3, near(+m[1], +m[2])); return say("There it is. Drag the map to fine-tune."); }
   if (/goo\.gl/.test(v)) { return say("Short links can't open here. In Google Maps, press and hold your spot, then copy the coordinates into this box."); }
   const low = v.split(",").pop().trim().toLowerCase(), first = v.split(",")[0].trim().toLowerCase(), keys = Object.keys(cities);
-  const hit = keys.find(n => n.toLowerCase() === (ALIAS[first] || first).toLowerCase()) || keys.find(n => n.toLowerCase() === (ALIAS[low] || low).toLowerCase()) || keys.find(n => first.length > 2 && n.toLowerCase().startsWith(first));
+  let hit = keys.find(n => n.toLowerCase() === (ALIAS[first] || first).toLowerCase()) || keys.find(n => n.toLowerCase() === (ALIAS[low] || low).toLowerCase()) || keys.find(n => first.length > 3 && n.toLowerCase().startsWith(first));
+  if (!hit && first.length > 4) { // forgive one or two wrong letters
+    const all = [...keys.map(n => [n.toLowerCase(), n]), ...Object.entries(ALIAS)].map(([k, n]) => [off(first, k), n]).sort((a, b) => a[0] - b[0]);
+    if (all[0] && all[0][0] <= (first.length > 7 ? 2 : 1) && cities[all[0][1]]) { hit = all[0][1]; v = hit; $("place").value = hit; }
+  }
   if (!hit) { state.place = v; draw(); return say("We don't have that one in the list. Drag the map there, or just order: we've added the name to your message."); }
   go(...cities[hit], 8, hit === v ? hit : v); $("names").checked = true; names(true); say("Now drag the map to your exact spot. The dot marks the centre.");
 }
