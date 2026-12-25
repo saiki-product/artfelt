@@ -5,12 +5,17 @@ const shot = new URLSearchParams(location.search).has("shot"); if (shot) documen
 const state = { lat: 12.9763, lng: 77.5929, km: 6, place: "Cubbon Park, Bengaluru" };
 let map = null, cities = {};
 const MAX_WORDS = 4, MAX_CHARS = 24; // one line on the print
-function limit(v) { const s = v.replace(/\s+/g, " ").replace(/^ /, ""), w = s.split(" "); return Array.from(w.length > MAX_WORDS ? w.slice(0, MAX_WORDS).join(" ") : s).slice(0, MAX_CHARS).join(""); }
+const seg = window.Intl && Intl.Segmenter ? new Intl.Segmenter() : null, letters = v => seg ? [...seg.segment(v)].map(x => x.segment) : Array.from(v); // counts ಮೊ as one letter
+function limit(v) { const s = v.replace(/\s+/g, " ").replace(/^ /, ""), w = s.split(" "); return letters(w.length > MAX_WORDS ? w.slice(0, MAX_WORDS).join(" ") : s).slice(0, MAX_CHARS).join(""); }
+const lang = () => $("lang").value, inScript = (v, l) => new RegExp(`\\p{Script=${WORDS[l].script}}`, "u").test(v);
+function chips() { $("chips").replaceChildren(...WORDS[lang()].say.filter(Boolean).map(t => { const b = document.createElement("button"); b.type = "button"; b.lang = lang(); b.textContent = t; b.onclick = () => { $("words").value = t; draw(); }; return b; })); }
+function detect() { const l = Object.keys(WORDS).find(k => WORDS[k].script && inScript($("words").value, k)); if (l && l !== lang()) { $("lang").value = l; chips(); } }
 
 /* read a saved design from the link */
 (() => { const q = new URLSearchParams(location.hash.slice(1)), p = (q.get("p") || "").split(",").map(Number);
   if (p.length === 3 && p.every(Number.isFinite) && Math.abs(p[0]) <= 80 && Math.abs(p[1]) <= 180) { state.lat = p[0]; state.lng = p[1]; state.km = Math.min(60, Math.max(.6, p[2])); state.place = (q.get("n") || "").slice(0, 60); }
   if (q.has("t")) $("words").value = limit(q.get("t"));
+  if (WORDS[q.get("l")]) $("lang").value = q.get("l");
   if (/^\d{4}-\d\d-\d\d$/.test(q.get("d") || "")) $("date").value = q.get("d");
   const s = q.get("s"); if (["a4", "a3", "digital"].includes(s)) document.querySelector(`[name=size][value=${s}]`).checked = true; })();
 
@@ -18,16 +23,24 @@ const MONTHS = "January February March April May June July August September Octo
 const dateText = () => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec($("date").value); return m ? `${MONTHS[m[2] - 1]} ${+m[3]}, ${m[1]}` : ""; };
 const coordText = () => `${Math.abs(state.lat).toFixed(4)}° ${state.lat < 0 ? "S" : "N"} / ${Math.abs(state.lng).toFixed(4)}° ${state.lng < 0 ? "W" : "E"}`;
 const size = () => document.querySelector("[name=size]:checked");
-const link = () => location.origin + location.pathname + "#" + new URLSearchParams({ p: [state.lat.toFixed(5), state.lng.toFixed(5), state.km.toFixed(2)].join(","), t: $("words").value.trim(), d: $("date").value, s: size().value, n: state.place });
+const link = () => location.origin + location.pathname + "#" + new URLSearchParams({ p: [state.lat.toFixed(5), state.lng.toFixed(5), state.km.toFixed(2)].join(","), t: $("words").value.trim(), d: $("date").value, s: size().value, l: lang(), n: state.place });
 
 const ART = ["where we met", "you said yes", "happy place", "our first home", "weekend run", "home", "where it all began", "just married"]; // drawn in ArtFelt's own lettering
 function draw() {
-  const say = $("words").value.trim(), art = ART.find(a => a + "." === say.toLowerCase());
-  $("pi").setAttribute("href", `img/words/${(art || "your words here").replace(/ /g, "-")}.png`);
-  $("whint").hidden = !!art || !say; $("whint").textContent = `We'll letter “${say}” ${/[^\u0000-\u024f\u2010-\u2026]/.test(say) ? "for you" : "in this handwriting"} and send it to you to approve.`;
-  $("count").textContent = `${MAX_WORDS} words max, ${Math.max(0, MAX_CHARS - Array.from($("words").value).length)} letters left`;
+  const say = $("words").value.trim(), l = lang(), t = $("pt"), art = ART.find(a => a + "." === say.toLowerCase());
+  if (l === "en") {
+    $("pi").style.display = ""; t.textContent = "";
+    $("pi").setAttribute("href", `img/words/${(art || "your words here").replace(/ /g, "-")}.png`);
+    $("whint").hidden = !!art || !say; $("whint").textContent = `We'll letter “${say}” in this handwriting and send it to you to approve.`;
+  } else {
+    const live = inScript(say, l);
+    $("pi").style.display = "none"; t.textContent = live ? say : WORDS[l].hint; t.setAttribute("lang", l); t.style.fontFamily = `L-${l},Montserrat,sans-serif`; t.setAttribute("font-size", 66);
+    const w = t.getComputedTextLength(); if (w > 560) t.setAttribute("font-size", (66 * 560 / w).toFixed(1));
+    $("whint").hidden = live; $("whint").textContent = say ? `We'll write “${say}” in ${WORDS[l].name} and send it to you to approve.` : `Type in ${WORDS[l].name}. No keyboard for it? Type it in English letters and we'll write it for you.`;
+  }
+  $("count").textContent = `${MAX_WORDS} words max, ${Math.max(0, MAX_CHARS - letters($("words").value).length)} letters left`;
   const d = dateText(); $("pd").textContent = d.toUpperCase(); $("pc").textContent = coordText(); $("pc").setAttribute("y", d ? 986 : 940);
-  const msg = ["Hi ArtFelt! I'd like to order a place map.", "", `Place: ${state.place || "see map link"}`, `Coordinates: ${coordText()}`, `Words: ${$("words").value.trim() || "(not decided yet)"}`, `Date on print: ${d || "none"}`, `Size: ${size().dataset.name}`, "", `My design: ${link()}`, "", "Please tell me the total price and delivery date."].join("\n");
+  const msg = ["Hi ArtFelt! I'd like to order a place map.", "", `Place: ${state.place || "see map link"}`, `Coordinates: ${coordText()}`, `Words: ${$("words").value.trim() || "(not decided yet)"}`, `Language: ${WORDS[l].name}`, `Date on print: ${d || "none"}`, `Size: ${size().dataset.name}`, "", `My design: ${link()}`, "", "Please tell me the total price and delivery date."].join("\n");
   document.querySelectorAll("[data-order]").forEach(a => a.href = `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(msg)}`);
 }
 
@@ -81,14 +94,14 @@ function find() {
 function decodeURIComponentSafe(s) { try { return decodeURIComponent(s); } catch { return s; } }
 
 $("find").onclick = find; $("place").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); find(); } };
-$("form").onsubmit = e => e.preventDefault(); $("form").addEventListener("input", e => { if (e.target.id === "words" && !e.isComposing) { const v = limit(e.target.value); if (v !== e.target.value) e.target.value = v; } draw(); });
-$("words").addEventListener("compositionend", e => { e.target.value = limit(e.target.value); draw(); });
+$("form").onsubmit = e => e.preventDefault(); $("form").addEventListener("input", e => { if (e.target.id === "words" && !e.isComposing) { const v = limit(e.target.value); if (v !== e.target.value) e.target.value = v; detect(); } draw(); });
+$("words").addEventListener("compositionend", e => { e.target.value = limit(e.target.value); detect(); draw(); });
 $("in").onclick = () => map && map.zoomIn(); $("out").onclick = () => map && map.zoomOut(); $("names").onchange = e => names(e.target.checked);
-document.querySelectorAll("[data-words]").forEach(b => b.onclick = () => { $("words").value = b.textContent; draw(); });
-document.querySelectorAll("[data-idea]").forEach(b => b.onclick = () => { const [la, ln, km, n, t] = b.dataset.idea.split("|"); $("words").value = t; $("place").value = n; $("names").checked = false; names(false); $("make").scrollIntoView(); go(+la, +ln, +km, n); });
+$("lang").onchange = () => { const v = $("words").value.trim(), i = Object.values(WORDS).map(w => w.say.indexOf(v)).find(n => n >= 0); chips(); const same = i >= 0 && WORDS[lang()].say[i]; if (i >= 0) $("words").value = same || WORDS[lang()].say[0]; else if (v && [...Object.keys(WORDS)].some(k => k !== lang() && WORDS[k].script && inScript(v, k))) $("words").value = ""; draw(); if (lang() !== "en") document.fonts.load(`66px L-${lang()}`, WORDS[lang()].hint).then(draw); };
+document.querySelectorAll("[data-idea]").forEach(b => b.onclick = () => { const [la, ln, km, n, t] = b.dataset.idea.split("|"); $("words").value = t; $("lang").value = "en"; chips(); $("place").value = n; $("names").checked = false; names(false); $("make").scrollIntoView(); go(+la, +ln, +km, n); });
 document.querySelectorAll("[data-price]").forEach(s => s.textContent = C.prices[s.dataset.price] || "price on WhatsApp");
 if (window.IntersectionObserver) new IntersectionObserver(x => $("bar").classList.toggle("off", x[0].isIntersecting)).observe($("send"));
-draw();
+chips(); draw(); if (document.fonts) document.fonts.addEventListener("loadingdone", draw);
 addEventListener("hashchange", () => location.reload());
 window.__artfelt = { map: () => map, state };
 })();
