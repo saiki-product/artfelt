@@ -22,6 +22,10 @@ function detect() { const l = Object.keys(WORDS).find(k => WORDS[k].script && in
 const MONTHS = "January February March April May June July August September October November December".split(" ");
 const dateText = () => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec($("date").value); return m ? `${MONTHS[m[2] - 1]} ${+m[3]}, ${m[1]}` : ""; };
 const coordText = () => `${Math.abs(state.lat).toFixed(4)}° ${state.lat < 0 ? "S" : "N"} / ${Math.abs(state.lng).toFixed(4)}° ${state.lng < 0 ? "W" : "E"}`;
+const printName = () => { // the short name printed above the coordinates
+  const p = state.place.replace(/^near /, ""); if (["", "Pinned place", "My location", "see Google Maps link"].includes(p)) return "";
+  const parts = p.split(",").map(x => x.trim()).filter(Boolean); return letters(parts.length > 2 ? parts[0] : parts.join(", ")).slice(0, 48).join("").trim();
+};
 const size = () => document.querySelector("[name=size]:checked");
 const link = () => location.origin + location.pathname + "#" + new URLSearchParams({ p: [state.lat.toFixed(5), state.lng.toFixed(5), state.km.toFixed(2)].join(","), t: $("words").value.trim(), d: $("date").value, s: size().value, l: lang(), n: state.place });
 
@@ -39,8 +43,9 @@ function draw() {
     $("whint").hidden = live; $("whint").textContent = say ? `We'll write “${say}” in ${WORDS[l].name} and send it to you to approve.` : `Type in ${WORDS[l].name}. No keyboard for it? Type it in English letters and we'll write it for you.`;
   }
   $("count").textContent = `${MAX_WORDS} words max, ${Math.max(0, MAX_CHARS - letters($("words").value).length)} letters left`;
-  const d = dateText(); $("pd").textContent = d.toUpperCase(); $("pc").textContent = state.loose ? "" : coordText(); $("pc").setAttribute("y", d ? 986 : 940);
-  const msg = ["Hi ArtFelt! I'd like to order a place map.", "", `Place: ${state.place || "see map link"}`, ...(state.mapsLink ? [`Google Maps: ${state.mapsLink}`] : []), state.loose ? "Coordinates: not set yet, please find the spot for me" : `Coordinates: ${coordText()}`, `Words: ${$("words").value.trim() || "(not decided yet)"}`, `Language: ${WORDS[l].name}`, `Date on print: ${d || "none"}`, `Size: ${size().dataset.name}${C.prices[size().value] ? ` (${C.prices[size().value]})` : ""}`, "", `My design: ${link()}`, "", "Please tell me the total price and delivery date."].join("\n");
+  const d = dateText(); $("pd").textContent = d.toUpperCase(); $("pd").setAttribute("y", 850); $("pc").textContent = state.loose ? "" : coordText(); $("pc").setAttribute("y", d ? 960 : 940);
+  const n = $("pn"), name = printName(); n.textContent = name; n.setAttribute("y", d ? 918 : 898); n.setAttribute("font-size", 28); const nw = name && n.getComputedTextLength(); if (nw > 600) n.setAttribute("font-size", (28 * 600 / nw).toFixed(1));
+  const msg = ["Hi ArtFelt! I'd like to order a place map.", "", `Place: ${state.place || "see map link"}`, ...(state.mapsLink ? [`Google Maps: ${state.mapsLink}`] : []), state.loose ? "Coordinates: not set yet, please find the spot for me" : `Coordinates: ${coordText()}`, `Name on print: ${printName() || "none"}`, `Words: ${$("words").value.trim() || "(not decided yet)"}`, `Language: ${WORDS[l].name}`, `Date on print: ${d || "none"}`, `Size: ${size().dataset.name}${C.prices[size().value] ? ` (${C.prices[size().value]})` : ""}`, "", `My design: ${link()}`, "", "Please tell me the total price and delivery date."].join("\n");
   document.querySelectorAll("[data-order]").forEach(a => a.href = `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(msg)}`);
 }
 
@@ -155,6 +160,25 @@ document.querySelectorAll("[data-idea]").forEach(b => b.onclick = () => { const 
 document.querySelectorAll("[data-price]").forEach(s => s.textContent = C.prices[s.dataset.price] || "price on WhatsApp");
 if (window.IntersectionObserver) new IntersectionObserver(x => $("bar").classList.toggle("off", x[0].isIntersecting)).observe($("send"));
 chips(); draw(); if (document.fonts) document.fonts.addEventListener("loadingdone", draw);
+/* swipe the words on the print */
+(() => {
+  const zone = $("swipe"), g = $("say"); let id = null, x0 = 0, t0 = 0, dx = 0, busy = false, own = null;
+  const put = (x, o, ms) => { g.style.transition = ms ? `transform ${ms}ms ease-out,opacity ${ms}ms ease-out` : "none"; g.style.transform = x ? `translateX(${x}px)` : ""; g.style.opacity = o; };
+  function step(dir) {
+    const cur = $("words").value.trim(), says = WORDS[lang()].say.filter(Boolean);
+    if (cur && !says.includes(cur)) own = { l: lang(), t: cur }; // keep what they typed in the rotation
+    const list = own && own.l === lang() ? [...says, own.t] : says, i = list.indexOf(cur), next = list[i < 0 ? 0 : (i + dir + list.length) % list.length];
+    if (still) { $("words").value = next; put(0, 1, 0); return draw(); }
+    busy = true; put(-dir * 420, 0, 150);
+    setTimeout(() => { $("words").value = next; draw(); put(dir * 300, 0, 0); g.getBoundingClientRect(); put(0, 1, 220); busy = false; }, 160);
+  }
+  zone.onpointerdown = e => { g.classList.remove("nudge"); if (busy || id !== null || e.button) return; id = e.pointerId; x0 = e.clientX; t0 = e.timeStamp; dx = 0; zone.setPointerCapture(id); };
+  zone.onpointermove = e => { if (e.pointerId !== id) return; dx = e.clientX - x0; const w = zone.clientWidth; put(dx * 777.78 / w, Math.max(.25, 1 - Math.abs(dx) / w), 0); };
+  zone.onpointerup = e => { if (e.pointerId !== id) return; id = null; const fast = Math.abs(dx) / Math.max(1, e.timeStamp - t0) > .4; Math.abs(dx) > 45 || (fast && Math.abs(dx) > 18) ? step(dx < 0 ? 1 : -1) : put(0, 1, 160); };
+  zone.onpointercancel = e => { if (e.pointerId === id) { id = null; put(0, 1, 160); } };
+  if (!still && !shot && innerWidth <= 900) g.classList.add("nudge");
+  addEventListener("load", () => ART.forEach(a => { new Image().src = `img/words/${a.replace(/ /g, "-")}.png`; }));
+})();
 addEventListener("hashchange", () => location.reload());
 window.__artfelt = { map: () => map, state };
 })();
