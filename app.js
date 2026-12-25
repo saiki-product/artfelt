@@ -4,11 +4,13 @@ const $ = id => document.getElementById(id), C = window.ARTFELT, still = matchMe
 const shot = new URLSearchParams(location.search).has("shot"); if (shot) document.body.classList.add("shot");
 const state = { lat: 12.9763, lng: 77.5929, km: 6, place: "Cubbon Park, Bengaluru" };
 let map = null, cities = {};
+const MAX_WORDS = 4, MAX_CHARS = 24; // one line on the print
+function limit(v) { const s = v.replace(/\s+/g, " ").replace(/^ /, ""), w = s.split(" "); return Array.from(w.length > MAX_WORDS ? w.slice(0, MAX_WORDS).join(" ") : s).slice(0, MAX_CHARS).join(""); }
 
 /* read a saved design from the link */
 (() => { const q = new URLSearchParams(location.hash.slice(1)), p = (q.get("p") || "").split(",").map(Number);
   if (p.length === 3 && p.every(Number.isFinite) && Math.abs(p[0]) <= 80 && Math.abs(p[1]) <= 180) { state.lat = p[0]; state.lng = p[1]; state.km = Math.min(60, Math.max(.6, p[2])); state.place = (q.get("n") || "").slice(0, 60); }
-  if (q.has("t")) $("words").value = q.get("t").slice(0, 28);
+  if (q.has("t")) $("words").value = limit(q.get("t"));
   if (/^\d{4}-\d\d-\d\d$/.test(q.get("d") || "")) $("date").value = q.get("d");
   const s = q.get("s"); if (["a4", "a3", "digital"].includes(s)) document.querySelector(`[name=size][value=${s}]`).checked = true; })();
 
@@ -18,9 +20,12 @@ const coordText = () => `${Math.abs(state.lat).toFixed(4)}° ${state.lat < 0 ? "
 const size = () => document.querySelector("[name=size]:checked");
 const link = () => location.origin + location.pathname + "#" + new URLSearchParams({ p: [state.lat.toFixed(5), state.lng.toFixed(5), state.km.toFixed(2)].join(","), t: $("words").value.trim(), d: $("date").value, s: size().value, n: state.place });
 
-function fit() { const t = $("pt"); t.setAttribute("font-size", 74); const w = t.getComputedTextLength(); if (w > 580) t.setAttribute("font-size", (74 * 580 / w).toFixed(1)); }
+const ART = ["where we met", "you said yes", "happy place", "our first home", "weekend run", "home", "where it all began", "just married"]; // drawn in ArtFelt's own lettering
 function draw() {
-  $("pt").textContent = $("words").value.trim() || "Your words here."; fit();
+  const say = $("words").value.trim(), art = ART.find(a => a + "." === say.toLowerCase());
+  $("pi").setAttribute("href", `img/words/${(art || "your words here").replace(/ /g, "-")}.png`);
+  $("whint").hidden = !!art || !say; $("whint").textContent = `We'll letter “${say}” ${/[^\u0000-\u024f\u2010-\u2026]/.test(say) ? "for you" : "in this handwriting"} and send it to you to approve.`;
+  $("count").textContent = `${MAX_WORDS} words max, ${Math.max(0, MAX_CHARS - Array.from($("words").value).length)} letters left`;
   const d = dateText(); $("pd").textContent = d.toUpperCase(); $("pc").textContent = coordText(); $("pc").setAttribute("y", d ? 986 : 940);
   const msg = ["Hi ArtFelt! I'd like to order a place map.", "", `Place: ${state.place || "see map link"}`, `Coordinates: ${coordText()}`, `Words: ${$("words").value.trim() || "(not decided yet)"}`, `Date on print: ${d || "none"}`, `Size: ${size().dataset.name}`, "", `My design: ${link()}`, "", "Please tell me the total price and delivery date."].join("\n");
   document.querySelectorAll("[data-order]").forEach(a => a.href = `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(msg)}`);
@@ -76,13 +81,14 @@ function find() {
 function decodeURIComponentSafe(s) { try { return decodeURIComponent(s); } catch { return s; } }
 
 $("find").onclick = find; $("place").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); find(); } };
-$("form").onsubmit = e => e.preventDefault(); $("form").addEventListener("input", draw);
+$("form").onsubmit = e => e.preventDefault(); $("form").addEventListener("input", e => { if (e.target.id === "words" && !e.isComposing) { const v = limit(e.target.value); if (v !== e.target.value) e.target.value = v; } draw(); });
+$("words").addEventListener("compositionend", e => { e.target.value = limit(e.target.value); draw(); });
 $("in").onclick = () => map && map.zoomIn(); $("out").onclick = () => map && map.zoomOut(); $("names").onchange = e => names(e.target.checked);
 document.querySelectorAll("[data-words]").forEach(b => b.onclick = () => { $("words").value = b.textContent; draw(); });
 document.querySelectorAll("[data-idea]").forEach(b => b.onclick = () => { const [la, ln, km, n, t] = b.dataset.idea.split("|"); $("words").value = t; $("place").value = n; $("names").checked = false; names(false); $("make").scrollIntoView(); go(+la, +ln, +km, n); });
 document.querySelectorAll("[data-price]").forEach(s => s.textContent = C.prices[s.dataset.price] || "price on WhatsApp");
 if (window.IntersectionObserver) new IntersectionObserver(x => $("bar").classList.toggle("off", x[0].isIntersecting)).observe($("send"));
-draw(); if (document.fonts) document.fonts.load("500 74px WindSong").then(draw);
+draw();
 addEventListener("hashchange", () => location.reload());
 window.__artfelt = { map: () => map, state };
 })();
