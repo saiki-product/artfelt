@@ -40,7 +40,7 @@ function draw() {
   }
   $("count").textContent = `${MAX_WORDS} words max, ${Math.max(0, MAX_CHARS - letters($("words").value).length)} letters left`;
   const d = dateText(); $("pd").textContent = d.toUpperCase(); $("pc").textContent = state.loose ? "" : coordText(); $("pc").setAttribute("y", d ? 986 : 940);
-  const msg = ["Hi ArtFelt! I'd like to order a place map.", "", `Place: ${state.place || "see map link"}`, ...(state.mapsLink ? [`Google Maps: ${state.mapsLink}`] : []), state.loose ? "Coordinates: not set yet, please find the spot for me" : `Coordinates: ${coordText()}`, `Words: ${$("words").value.trim() || "(not decided yet)"}`, `Language: ${WORDS[l].name}`, `Date on print: ${d || "none"}`, `Size: ${size().dataset.name}`, "", `My design: ${link()}`, "", "Please tell me the total price and delivery date."].join("\n");
+  const msg = ["Hi ArtFelt! I'd like to order a place map.", "", `Place: ${state.place || "see map link"}`, ...(state.mapsLink ? [`Google Maps: ${state.mapsLink}`] : []), state.loose ? "Coordinates: not set yet, please find the spot for me" : `Coordinates: ${coordText()}`, `Words: ${$("words").value.trim() || "(not decided yet)"}`, `Language: ${WORDS[l].name}`, `Date on print: ${d || "none"}`, `Size: ${size().dataset.name}${C.prices[size().value] ? ` (${C.prices[size().value]})` : ""}`, "", `My design: ${link()}`, "", "Please tell me the total price and delivery date."].join("\n");
   document.querySelectorAll("[data-order]").forEach(a => a.href = `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(msg)}`);
 }
 
